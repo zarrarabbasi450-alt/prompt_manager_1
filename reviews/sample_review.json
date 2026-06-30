@@ -1,0 +1,11 @@
+{
+  "id": "sample-review",
+  "target_type": "prompt",
+  "prompt_id": "1",
+  "chat_id": null,
+  "snapshot": "Sample review snapshot",
+  "reviewer_name": "system",
+  "score": 5,
+  "feedback": "Sample review seeded for the service",
+  "reviewed_at": "2026-06-29T00:00:00"
+}

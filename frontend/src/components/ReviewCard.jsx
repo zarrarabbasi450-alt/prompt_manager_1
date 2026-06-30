@@ -1,8 +1,16 @@
-export default function ReviewCard({ review }) {
+export default function ReviewCard({ review, onDelete, deleting }) {
   return (
-    <div>
-      <b>Prompt ID: {review.prompt_id}</b>
-      <p>{review.reviewer_name} — {review.score} — {review.feedback}</p>
+    <div className="review-card">
+      <p><b>{review.reviewer_name}</b> ({review.score}/5)</p>
+      <small>{review.target_type}: {review.chat_id || review.prompt_id}</small>
+      <p>{review.feedback}</p>
+      <button
+        className="danger-button"
+        disabled={deleting}
+        onClick={() => onDelete(review)}
+      >
+        {deleting ? "Deleting…" : "Delete"}
+      </button>
     </div>
   );
 }

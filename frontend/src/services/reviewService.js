@@ -1,17 +1,19 @@
 import axios from "axios";
-const API_URL = "http://127.0.0.1:8001/api";
 
-export const createReview = async (data) => {
-  const res = await axios.post(`${API_URL}/reviews`, data);
+const REVIEW_API =
+  import.meta.env.VITE_REVIEW_SERVICE_URL ||
+  (import.meta.env.PROD ? "" : "http://127.0.0.1:8001");
+
+export const fetchReviews = async (prompt_id = null, chat_id = null) => {
+  const res = await axios.get(`${REVIEW_API}/api/reviews`, { params: { prompt_id, chat_id } });
   return res.data;
 };
 
-export const getPromptsForReview = async () => {
-  const res = await axios.get("http://127.0.0.1:8000/api/prompts");
+export const addReview = async (review) => {
+  const res = await axios.post(`${REVIEW_API}/api/reviews`, review);
   return res.data;
 };
 
-export const getReviews = async () => {
-  const res = await axios.get(`${API_URL}/reviews`);
-  return res.data;
+export const deleteReview = async (reviewId) => {
+  await axios.delete(`${REVIEW_API}/api/reviews/${reviewId}`);
 };

@@ -1,17 +1,16 @@
-import { useState, useEffect } from "react";
-import { getReviews } from "../services/reviewService";
-import ReviewCard from "./ReviewCard.jsx";
+import ReviewCard from "./ReviewCard";
 
-export default function ReviewList() {
-  const [reviews, setReviews] = useState([]);
-
-  useEffect(() => {
-    getReviews().then(setReviews);
-  }, []);
-
+export default function ReviewList({ reviews, onDelete, deletingId }) {
   return (
-    <div>
-      {reviews.map(r => <ReviewCard key={r.id} review={r} />)}
+    <div className="review-list">
+      {reviews.map(review => (
+        <ReviewCard
+          key={review.id}
+          review={review}
+          onDelete={onDelete}
+          deleting={deletingId === review.id}
+        />
+      ))}
     </div>
   );
 }

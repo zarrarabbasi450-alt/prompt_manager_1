@@ -5,11 +5,12 @@ import os
 import sys
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
-from app.db.database import SessionLocal
+from app.db.database import connect, init_database
 from app.services.prompt_service import create_prompt
 from app.schemas.prompt_schema import PromptCreate
 
-db = SessionLocal()
+init_database()
+db = connect()
 
 prompts = [
     PromptCreate(

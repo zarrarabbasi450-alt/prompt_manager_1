@@ -1,17 +1,22 @@
-import { useState, useEffect } from "react";
-import { getPrompts } from "../services/promptService";
-import PromptCard from "./PromptCard.jsx";
+import PromptCard from "./PromptCard";
 
-export default function PromptList() {
-  const [prompts, setPrompts] = useState([]);
-
-  useEffect(() => {
-    getPrompts().then(setPrompts);
-  }, []);
-
+export default function PromptList({
+  prompts,
+  onExecute,
+  onDelete,
+  executingId,
+}) {
   return (
-    <div>
-      {prompts.map(p => <PromptCard key={p.id} prompt={p} />)}
+    <div className="prompt-list">
+      {prompts.map(prompt => (
+        <PromptCard
+          key={prompt.id}
+          prompt={prompt}
+          onExecute={onExecute}
+          onDelete={onDelete}
+          executing={executingId === prompt.id}
+        />
+      ))}
     </div>
   );
 }

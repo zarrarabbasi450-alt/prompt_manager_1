@@ -1,23 +1,50 @@
-from sqlalchemy.orm import Session
-from app.models.prompt_model import Prompt
+from datetime import datetime, timezone
+from sqlite3 import Connection
+
 from app.schemas.prompt_schema import PromptCreate
 
-def get_prompts(db: Session):
-    return db.query(Prompt).all()
 
-def get_prompt(db: Session, prompt_id: int):
-    return db.query(Prompt).filter(Prompt.id == prompt_id).first()
+def _row(row):
+    return dict(row) if row else None
 
-def create_prompt(db: Session, prompt: PromptCreate):
-    db_prompt = Prompt(**prompt.dict())
-    db.add(db_prompt)
+
+def get_prompts(db: Connection):
+    return [
+        dict(row)
+        for row in db.execute("SELECT * FROM prompts WHERE id > 0 ORDER BY id DESC")
+    ]
+
+
+def get_prompt(db: Connection, prompt_id: int):
+    return _row(db.execute("SELECT * FROM prompts WHERE id = ?", (prompt_id,)).fetchone())
+
+
+def create_prompt(db: Connection, prompt: PromptCreate):
+    now = datetime.now(timezone.utc).isoformat()
+    values = prompt.model_dump()
+    cursor = db.execute(
+        """
+        INSERT INTO prompts
+            (name, description, content, tags, model_target, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            values["name"],
+            values["description"],
+            values["content"],
+            values["tags"],
+            values["model_target"],
+            now,
+            now,
+        ),
+    )
     db.commit()
-    db.refresh(db_prompt)
-    return db_prompt
+    return get_prompt(db, cursor.lastrowid)
 
-def delete_prompt(db: Session, prompt_id: int):
+
+def delete_prompt(db: Connection, prompt_id: int):
     prompt = get_prompt(db, prompt_id)
     if prompt:
-        db.delete(prompt)
+        db.execute("DELETE FROM prompts WHERE id = ?", (prompt_id,))
         db.commit()
     return prompt

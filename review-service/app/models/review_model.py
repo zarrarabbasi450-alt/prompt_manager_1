@@ -1,10 +1,16 @@
 from datetime import datetime
+from typing import Literal
 
-class Review:
-    def __init__(self, prompt_id: int, reviewer_name: str, score: int, feedback: str):
-        self.id = int(datetime.utcnow().timestamp() * 1000)  # simple unique ID
-        self.prompt_id = prompt_id
-        self.reviewer_name = reviewer_name
-        self.score = score
-        self.feedback = feedback
-        self.created_at = datetime.utcnow()
+from pydantic import BaseModel
+
+
+class Review(BaseModel):
+    id: str
+    target_type: Literal["prompt", "chat"]
+    prompt_id: str | None = None
+    chat_id: str | None = None
+    snapshot: str
+    reviewer_name: str
+    score: int
+    feedback: str | None = None
+    reviewed_at: datetime

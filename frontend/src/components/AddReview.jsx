@@ -1,34 +1,115 @@
-import { useState, useEffect } from "react";
-import { createReview, getPromptsForReview } from "../services/reviewService";
+import React, { useEffect, useState } from "react";
+import { fetchPrompts } from "../services/promptService";
+import { addReview } from "../services/reviewService";
+import { fetchChats, getChat } from "../services/chatService";
 
-export default function AddReview() {
-  const [prompts, setPrompts] = useState([]);
+export default function AddReview({ onAdded }) {
+  const [targetType, setTargetType] = useState("prompt");
   const [promptId, setPromptId] = useState("");
-  const [reviewerName, setReviewerName] = useState("");
-  const [score, setScore] = useState(0);
+  const [chatId, setChatId] = useState("");
+  const [prompts, setPrompts] = useState([]);
+  const [chats, setChats] = useState([]);
+  const [chatPreview, setChatPreview] = useState(null);
+  const [reviewer, setReviewer] = useState("");
+  const [score, setScore] = useState(1);
   const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    getPromptsForReview().then(setPrompts);
+    Promise.all([fetchPrompts(), fetchChats()])
+      .then(([promptItems, chatItems]) => {
+        setPrompts(promptItems);
+        setChats(chatItems);
+      })
+      .catch(setError);
   }, []);
 
-  const handleAddReview = async () => {
-    if (!promptId) return alert("Select a prompt");
-    await createReview({ prompt_id: Number(promptId), reviewer_name: reviewerName, score, feedback });
-    setReviewerName(""); setScore(0); setFeedback("");
-    window.location.reload();
+  useEffect(() => {
+    if (targetType === "chat" && chatId) {
+      getChat(chatId).then(setChatPreview).catch(setError);
+    } else {
+      setChatPreview(null);
+    }
+  }, [targetType, chatId]);
+
+  const handleSubmit = async () => {
+    const targetId = targetType === "prompt" ? promptId : chatId;
+    if (!targetId || !reviewer.trim()) return;
+    setError(null);
+    try {
+      await addReview({
+        target_type: targetType,
+        ...(targetType === "prompt"
+          ? { prompt_id: promptId }
+          : { chat_id: chatId }),
+        reviewer_name: reviewer.trim(),
+        score,
+        feedback,
+      });
+      onAdded();
+      setReviewer("");
+      setScore(1);
+      setFeedback("");
+    } catch (err) {
+      setError(err);
+    }
   };
 
   return (
-    <div>
-      <select value={promptId} onChange={e => setPromptId(e.target.value)}>
-        <option value="">Select Prompt</option>
-        {prompts.map(p => <option key={p.id} value={p.id}>{p.id} - {p.name}</option>)}
+    <div className="add-review">
+      <select value={targetType} onChange={event => setTargetType(event.target.value)}>
+        <option value="prompt">Prompt</option>
+        <option value="chat">Chat</option>
       </select>
-      <input placeholder="Reviewer Name" value={reviewerName} onChange={e => setReviewerName(e.target.value)} />
-      <input type="number" placeholder="Score" value={score} onChange={e => setScore(Number(e.target.value))} />
-      <input placeholder="Feedback" value={feedback} onChange={e => setFeedback(e.target.value)} />
-      <button onClick={handleAddReview}>Add Review</button>
+      {targetType === "prompt" ? (
+        <select value={promptId} onChange={event => setPromptId(event.target.value)}>
+          <option value="">Select Prompt</option>
+          {prompts.map(prompt => (
+            <option key={prompt.id} value={prompt.id}>{prompt.name}</option>
+          ))}
+        </select>
+      ) : (
+        <select value={chatId} onChange={event => setChatId(event.target.value)}>
+          <option value="">Select Chat</option>
+          {chats.map(chat => (
+            <option key={chat.id} value={chat.id}>{chat.title}</option>
+          ))}
+        </select>
+      )}
+      <input
+        placeholder="Reviewer Name"
+        value={reviewer}
+        onChange={event => setReviewer(event.target.value)}
+      />
+      <input
+        type="number"
+        value={score}
+        min={1}
+        max={5}
+        onChange={event => setScore(Number(event.target.value))}
+      />
+      <input
+        placeholder="Feedback"
+        value={feedback}
+        onChange={event => setFeedback(event.target.value)}
+      />
+      <button onClick={handleSubmit}>Add Review</button>
+      {error && (
+        <div className="error">{error?.response?.data?.detail || error.message}</div>
+      )}
+      {chatPreview && (
+        <div className="review-chat-preview">
+          <strong>Conversation preview</strong>
+          {(chatPreview.documents || []).map(document => (
+            <p key={document.id}>📄 {document.filename}</p>
+          ))}
+          {chatPreview.messages.map(message => (
+            <p key={message.id}>
+              <b>{message.role}:</b> {message.content}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
