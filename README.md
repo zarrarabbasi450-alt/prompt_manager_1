@@ -1,160 +1,185 @@
-# Prompt Manager — Document-Aware Chat
+# Prompt Manager
 
-Four FastAPI services and a React frontend for storing prompts, executing
-document-aware LLM chats through OpenRouter, tracking token usage, summarizing
-conversations, and reviewing immutable prompt/chat snapshots.
+Prompt Manager is a React frontend backed by four FastAPI services. The
+container setup runs the complete application, persistent storage, and an ngrok
+tunnel on one private Docker network.
 
-## Architecture
-
-```mermaid
-flowchart LR
-    UI[React frontend :5173] --> PS[prompt-service :8000]
-    UI --> FS[file-service :8003]
-    UI --> RS[review-service :8001]
-    PS -->|async document text| FS
-    PS -->|async generate / summarize| LS[llm-service :8002]
-    LS -->|async chat completions| OR[OpenRouter]
-    RS -->|async prompt / chat snapshot| PS
-    FS --> FILES[(PDF/DOCX + extracted text)]
-    PS --> DB[(prompts.db)]
-    RS --> JSON[(reviews/*.json)]
-```
-
-Each service owns its storage. Services communicate only over HTTP. Uploaded
-document text is inserted into LLM requests as a protected system context;
-OpenRouter's returned usage therefore includes document prompt tokens.
-
-## Setup
-
-Requires Python 3.11+ and Node.js 18+.
-
-1. Copy each `.env.example` to `.env`.
-2. Put an OpenRouter key only in `llm-service/.env`.
-3. Install dependencies:
-
-```powershell
-python -m venv prompt-service/venv
-prompt-service/venv/Scripts/pip install -r prompt-service/requirements.txt
-python -m venv review-service/venv
-review-service/venv/Scripts/pip install -r review-service/requirements.txt
-python -m venv llm-service/venv
-llm-service/venv/Scripts/pip install -r llm-service/requirements.txt
-python -m venv file-service/venv
-file-service/venv/Scripts/pip install -r file-service/requirements.txt
-cd frontend
-npm install
-```
-
-Run the services in separate terminals:
-
-```powershell
-cd prompt-service
-venv/Scripts/uvicorn app.main:app --reload --port 8000
-```
-
-```powershell
-cd review-service
-venv/Scripts/uvicorn app.main:app --reload --port 8001
-```
-
-```powershell
-cd llm-service
-venv/Scripts/uvicorn main:app --reload --port 8002
-```
-
-```powershell
-cd file-service
-venv/Scripts/uvicorn app.main:app --reload --port 8003
-```
-
-```powershell
-cd frontend
-npm run dev
-```
-
-Open `http://localhost:5173`.
-
-## Document API
-
-- `POST /api/documents` — multipart PDF/DOCX upload; returns metadata and text
-- `GET /api/documents` — list uploaded documents
-- `GET /api/documents/{id}` — document metadata
-- `GET /api/documents/{id}/text` — extracted text
-- `DELETE /api/documents/{id}` — delete original, text, and metadata
-- `GET /health` — file-service readiness
-
-Files are limited to 20 MB by default. File extensions and internal signatures
-are validated. Scanned/image-only PDFs return `422` because OCR is not part of
-this requirement.
-
-## Document-aware chat
-
-The Chats page supports a GPT/Claude-style flow: click **New Chat**, attach a
-document, type a question, and press **Send**. This calls:
-
-```json
-POST /api/chats
-{
-  "title": "Attention paper implementation",
-  "message": "Generate PyTorch attention code from the attached paper.",
-  "document_ids": ["document-uuid"]
-}
-```
-
-Saved-prompt execution and follow-up payloads also accept `document_ids`:
-
-```json
-{
-  "content": "Generate PyTorch multi-head attention code.",
-  "document_ids": ["another-document-uuid"]
-}
-```
-
-Attachments remain associated with the chat. On every follow-up,
-`prompt-service` obtains their text asynchronously from `file-service` and
-prepends it as system context. Chat responses expose attachment metadata so
-review snapshots record which documents were used.
-
-## Deletion behavior
-
-- Prompts can be deleted from Workspace or Chats; their linked chats cascade.
-- Individual chats can be deleted from the chat list or open chat header.
-- Individual review JSON records can be deleted from Reviews.
-- Uploaded files can be deleted from the Documents library.
-- Deleting a document keeps historical messages, but future turns cannot reload
-  that document's context.
-
-## “Attention Is All You Need” review demo
-
-1. Upload the research paper PDF from the Workspace or Chats screen.
-2. Attach it and execute a prompt.
-3. Ask:
+## Architecture and ports
 
 ```text
-Using the attached “Attention Is All You Need” paper as the primary reference,
-generate executable PyTorch code for sinusoidal positional encoding,
-scaled dot-product attention, multi-head attention, and a small forward-pass
-example. Explain tensor dimensions and connect the implementation to the
-paper's equations. Do not invent details not supported by the paper.
+Browser / ngrok
+       |
+       v
+frontend (Nginx + React :5173)
+  |       |          |
+  v       v          v
+prompt   review     file
+:8000    :8001      :8003
+  |         |
+  v         +------> prompt-service
+llm :8002
+  |
+  v
+OpenRouter
 ```
 
-4. Follow up with:
+| Port | Container | Reason |
+| --- | --- | --- |
+| `8000` | prompt-service | Owns prompt/chat APIs and the SQLite database. |
+| `8001` | review-service | Owns review APIs and JSON review records. |
+| `8002` | llm-service | Isolates stateless OpenRouter calls. |
+| `8003` | file-service | Owns document upload, extraction, and storage. |
+| `5173` | frontend | Serves the production React build and proxies browser API requests. |
+| `4040` | ngrok inspector | Shows active tunnels and the generated public URL. |
 
-```text
-Add unit tests for output shapes, masking, attention normalization, and
-deterministic positional encoding.
-```
+All containers join `prompt-network`. Compose DNS therefore resolves service
+names such as `http://llm-service:8002`; no container uses host loopback to
+reach another service. A single network is sufficient because these services
+form one application, keeps configuration simple, and leaves inter-service
+ports private to that network even though the development Compose file also
+publishes the APIs for debugging.
 
-5. Verify per-response prompt/completion/total tokens and the chat running total.
-6. Summarize the chat, then submit it from the Reviews screen.
+The browser itself cannot resolve Docker DNS names. The frontend Nginx server
+solves that boundary: React uses same-origin `/api/...` URLs, then Nginx proxies
+prompts/chats to `prompt-service`, reviews to `review-service`, and documents to
+`file-service`.
 
-## Verification
+## Configuration
+
+Each application has exactly one local configuration file:
+
+| File | Read by |
+| --- | --- |
+| `prompt-service/.env` | prompt-service (`python-dotenv` locally, Compose `env_file` in Docker) |
+| `review-service/.env` | review-service |
+| `llm-service/.env` | llm-service; this is where `OPENROUTER_API_KEY` belongs |
+| `file-service/.env` | file-service |
+| `frontend/.env` | Vite local development only |
+| `docker/.env` | Compose interpolation only (ngrok token and image/tag settings) |
+
+Create them from the committed examples:
 
 ```powershell
-python -m compileall -q file-service prompt-service review-service llm-service
-cd frontend
+Copy-Item prompt-service/.env.example prompt-service/.env
+Copy-Item review-service/.env.example review-service/.env
+Copy-Item llm-service/.env.example llm-service/.env
+Copy-Item file-service/.env.example file-service/.env
+Copy-Item frontend/.env.example frontend/.env
+Copy-Item docker/.env.example docker/.env
+```
+
+Set `OPENROUTER_API_KEY` in `llm-service/.env` and `NGROK_AUTHTOKEN` in
+`docker/.env`. Do not commit these files.
+
+The Compose `env_file` entries are optional so a fresh checkout can start with
+safe defaults, but an OpenRouter key is required for LLM generation and an
+ngrok auth token is required for a public tunnel. Compose deliberately
+overrides storage paths and inter-service URLs with container-safe values.
+Named volumes persist:
+
+- `prompt_data`: SQLite prompt/chat database
+- `review_data`: review JSON files
+- `file_data`: uploaded files, extracted text, and metadata
+
+The frontend is compiled into static files. Its Docker build forces API base
+URLs to empty strings so it uses the Nginx same-origin proxy; `frontend/.env`
+remains useful only when running `npm run dev` outside Docker.
+
+## Run everything
+
+From the repository root:
+
+```powershell
+docker compose --env-file docker/.env -f docker/docker-compose.yml up -d --build
+docker compose --env-file docker/.env -f docker/docker-compose.yml ps
+```
+
+Open `http://localhost:5173`. The individual API documentation pages are also
+available at `http://localhost:8000/docs`, `:8001/docs`, `:8002/docs`, and
+`:8003/docs`.
+
+Services have health checks, dependency ordering, and `restart:
+unless-stopped`, so `up -d` brings them back automatically. To inspect failures:
+
+```powershell
+docker compose --env-file docker/.env -f docker/docker-compose.yml logs --tail 100
+```
+
+Stop containers without deleting data:
+
+```powershell
+docker compose --env-file docker/.env -f docker/docker-compose.yml down
+```
+
+Add `--volumes` only when intentionally deleting all persisted application
+data.
+
+## ngrok public URL
+
+The `ngrok` container waits for the frontend health check and then tunnels to
+`frontend:5173` over `prompt-network`. After startup, retrieve its HTTPS URL:
+
+```powershell
+(Invoke-RestMethod http://localhost:4040/api/tunnels).tunnels.public_url
+```
+
+That URL is shareable, and API requests work through it because they remain on
+the same origin and are proxied by Nginx.
+
+ngrok requires an account auth token. If the container cannot establish a
+tunnel (for example, an older Compose version does not support optional
+`env_file` syntax, or a corporate network blocks the container), start the five
+application containers and run ngrok on the host instead:
+
+```powershell
+ngrok config add-authtoken YOUR_TOKEN
+ngrok http 5173
+```
+
+For old Compose releases, create every service `.env` from its example or
+upgrade to Docker Compose 2.24+.
+
+## CI/CD and image versions
+
+[`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)
+runs on every push to `main`. It:
+
+1. compiles all Python sources and performs a clean frontend build;
+2. builds all five images with BuildKit;
+3. stops the workflow if any verification, build, login, or push fails;
+4. pushes to GitHub Container Registry using the built-in `GITHUB_TOKEN`.
+
+Each image receives:
+
+- `v<github.run_number>` — monotonically increasing workflow version, such as
+  `v42`;
+- `sha-<full-commit-sha>` — immutable source traceability;
+- `latest` — the newest successful `main` build.
+
+Images are published below
+`ghcr.io/<owner>/<repository>/<service>:<tag>`. Repository Actions must have
+package write permission (the workflow declares it). To deploy published
+images without rebuilding, set these values in `docker/.env`:
+
+```dotenv
+DOCKER_IMAGE_PREFIX=ghcr.io/owner/repository
+IMAGE_TAG=v42
+```
+
+Then run:
+
+```powershell
+docker compose --env-file docker/.env -f docker/docker-compose.yml pull
+docker compose --env-file docker/.env -f docker/docker-compose.yml up -d --no-build
+```
+
+## Local verification
+
+```powershell
+python -m compileall -q prompt-service review-service llm-service file-service
+Push-Location frontend
+npm ci
 npm run build
+Pop-Location
+docker compose --env-file docker/.env.example -f docker/docker-compose.yml config
 ```
-
-For the live LLM integration, all four services must be running and
-`OPENROUTER_API_KEY` must be configured.

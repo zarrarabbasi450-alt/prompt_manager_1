@@ -1,0 +1,163 @@
+name: prompt-manager
+
+services:
+  prompt-service:
+    image: ${DOCKER_IMAGE_PREFIX:-prompt-manager}/prompt-service:${IMAGE_TAG:-local}
+    build:
+      context: ../prompt-service
+      dockerfile: Dockerfile
+    env_file:
+      - path: ../prompt-service/.env
+        required: false
+    environment:
+      DATABASE_URL: sqlite:////data/prompts.db
+      SQLITE_DATABASE_PATH: /data/prompts.db
+      LLM_SERVICE_URL: http://llm-service:8002
+      LLM_SERVICE_BASE_PATH: /api/llm
+      FILE_SERVICE_URL: http://file-service:8003
+      SERVICE_PORT: "8000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - prompt_data:/data
+    depends_on:
+      llm-service:
+        condition: service_healthy
+      file-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/docs', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - prompt-network
+
+  review-service:
+    image: ${DOCKER_IMAGE_PREFIX:-prompt-manager}/review-service:${IMAGE_TAG:-local}
+    build:
+      context: ../review-service
+      dockerfile: Dockerfile
+    env_file:
+      - path: ../review-service/.env
+        required: false
+    environment:
+      PROMPT_SERVICE_URL: http://prompt-service:8000
+      REVIEWS_DIR: /data/reviews
+      SERVICE_PORT: "8001"
+    ports:
+      - "8001:8001"
+    volumes:
+      - review_data:/data/reviews
+    depends_on:
+      prompt-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/docs', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - prompt-network
+
+  llm-service:
+    image: ${DOCKER_IMAGE_PREFIX:-prompt-manager}/llm-service:${IMAGE_TAG:-local}
+    build:
+      context: ../llm-service
+      dockerfile: Dockerfile
+    env_file:
+      - path: ../llm-service/.env
+        required: false
+    environment:
+      SERVICE_PORT: "8002"
+    ports:
+      - "8002:8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - prompt-network
+
+  file-service:
+    image: ${DOCKER_IMAGE_PREFIX:-prompt-manager}/file-service:${IMAGE_TAG:-local}
+    build:
+      context: ../file-service
+      dockerfile: Dockerfile
+    env_file:
+      - path: ../file-service/.env
+        required: false
+    environment:
+      FILE_DATA_DIR: /data
+      SERVICE_PORT: "8003"
+    ports:
+      - "8003:8003"
+    volumes:
+      - file_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - prompt-network
+
+  frontend:
+    image: ${DOCKER_IMAGE_PREFIX:-prompt-manager}/frontend:${IMAGE_TAG:-local}
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_PROMPT_SERVICE_URL: ""
+        VITE_REVIEW_SERVICE_URL: ""
+        VITE_FILE_SERVICE_URL: ""
+    ports:
+      - "5173:5173"
+    depends_on:
+      prompt-service:
+        condition: service_healthy
+      review-service:
+        condition: service_healthy
+      file-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - prompt-network
+
+  ngrok:
+    image: ngrok/ngrok:3-alpine
+    command: ["http", "--log=stdout", "--web-addr=0.0.0.0:4040", "frontend:5173"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    ports:
+      - "4040:4040"
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - prompt-network
+
+networks:
+  prompt-network:
+    driver: bridge
+
+volumes:
+  prompt_data:
+  review_data:
+  file_data:

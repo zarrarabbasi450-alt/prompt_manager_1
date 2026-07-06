@@ -37,6 +37,82 @@ def connect() -> sqlite3.Connection:
     return connection
 
 
+def _migrate_messages_for_system_role(db: sqlite3.Connection) -> None:
+    schema = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'"
+    ).fetchone()
+    if schema and "'system'" not in schema["sql"]:
+        db.execute("PRAGMA foreign_keys = OFF")
+        try:
+            db.executescript(
+                """
+                BEGIN;
+                DROP INDEX IF EXISTS idx_messages_chat_created;
+                ALTER TABLE messages RENAME TO messages_legacy;
+
+                CREATE TABLE messages (
+                    id TEXT PRIMARY KEY,
+                    chat_id TEXT NOT NULL,
+                    role TEXT NOT NULL
+                        CHECK (role IN ('system', 'user', 'assistant')),
+                    content TEXT NOT NULL,
+                    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                    completion_tokens INTEGER NOT NULL DEFAULT 0,
+                    total_tokens INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
+                );
+
+                INSERT INTO messages
+                    (id, chat_id, role, content, prompt_tokens, completion_tokens,
+                     total_tokens, created_at)
+                SELECT id, chat_id, role, content, prompt_tokens, completion_tokens,
+                       total_tokens, created_at
+                FROM messages_legacy;
+
+                DROP TABLE messages_legacy;
+                CREATE INDEX idx_messages_chat_created
+                    ON messages(chat_id, created_at);
+                COMMIT;
+                """
+            )
+        finally:
+            db.execute("PRAGMA foreign_keys = ON")
+
+    # Chats created from saved prompt templates historically stored their first
+    # message as a user message. Correct those rows so subsequent LLM calls also
+    # send the template with the system role.
+    db.execute(
+        """
+        UPDATE messages
+        SET role = 'system'
+        WHERE id IN (
+            SELECT first_message.id
+            FROM messages AS first_message
+            JOIN chats ON chats.id = first_message.chat_id
+            WHERE chats.prompt_id != -1
+              AND first_message.rowid = (
+                  SELECT candidate.rowid
+                  FROM messages AS candidate
+                  WHERE candidate.chat_id = first_message.chat_id
+                  ORDER BY candidate.created_at, candidate.rowid
+                  LIMIT 1
+              )
+        )
+        """
+    )
+    db.commit()
+
+
+def _migrate_chats_for_deferred_execution(db: sqlite3.Connection) -> None:
+    columns = {
+        row["name"] for row in db.execute("PRAGMA table_info(chats)").fetchall()
+    }
+    if "model" not in columns:
+        db.execute("ALTER TABLE chats ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+        db.commit()
+
+
 def init_database() -> None:
     with connect() as db:
         db.executescript(
@@ -56,6 +132,7 @@ def init_database() -> None:
                 id TEXT PRIMARY KEY,
                 prompt_id INTEGER NOT NULL,
                 title TEXT NOT NULL,
+                model TEXT NOT NULL DEFAULT '',
                 total_tokens INTEGER NOT NULL DEFAULT 0,
                 summary TEXT,
                 created_at TEXT NOT NULL,
@@ -66,7 +143,7 @@ def init_database() -> None:
             CREATE TABLE IF NOT EXISTS messages (
                 id TEXT PRIMARY KEY,
                 chat_id TEXT NOT NULL,
-                role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+                role TEXT NOT NULL CHECK (role IN ('system', 'user', 'assistant')),
                 content TEXT NOT NULL,
                 prompt_tokens INTEGER NOT NULL DEFAULT 0,
                 completion_tokens INTEGER NOT NULL DEFAULT 0,
@@ -99,3 +176,5 @@ def init_database() -> None:
                  '1970-01-01T00:00:00+00:00', '1970-01-01T00:00:00+00:00');
             """
         )
+        _migrate_chats_for_deferred_execution(db)
+        _migrate_messages_for_system_role(db)

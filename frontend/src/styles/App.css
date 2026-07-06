@@ -198,11 +198,74 @@ button:disabled {
   margin: 10px 0;
   padding: 10px;
   border-radius: 8px;
+}
+
+.plain-message-content {
   white-space: pre-wrap;
 }
 
 .message.user { background: #eef2ff; }
 .message.assistant { background: #f0fdf4; }
+
+.markdown-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.markdown-content > :first-child {
+  margin-top: 6px;
+}
+
+.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content pre {
+  overflow-x: auto;
+  padding: 12px;
+  border-radius: 6px;
+  background: #111827;
+  color: #f9fafb;
+}
+
+.markdown-content code {
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  background: #e5e7eb;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.9em;
+}
+
+.markdown-content pre code {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.markdown-content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.markdown-content th,
+.markdown-content td {
+  padding: 6px 10px;
+  border: 1px solid #d1d5db;
+  text-align: left;
+}
+
+.markdown-content blockquote {
+  margin-left: 0;
+  padding-left: 12px;
+  border-left: 4px solid #9ca3af;
+  color: #4b5563;
+}
+
+.review-preview-message {
+  margin: 10px 0;
+}
 
 .message-tokens {
   display: block;

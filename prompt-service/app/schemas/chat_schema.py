@@ -39,6 +39,7 @@ class ChatOut(BaseModel):
     id: str
     prompt_id: int
     title: str
+    model: str = ""
     total_tokens: int
     summary: str | None = None
     created_at: datetime

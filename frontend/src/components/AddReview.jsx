@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import MarkdownContent from "./MarkdownContent";
 import { fetchPrompts } from "../services/promptService";
 import { addReview } from "../services/reviewService";
 import { fetchChats, getChat } from "../services/chatService";
@@ -104,9 +105,14 @@ export default function AddReview({ onAdded }) {
             <p key={document.id}>📄 {document.filename}</p>
           ))}
           {chatPreview.messages.map(message => (
-            <p key={message.id}>
-              <b>{message.role}:</b> {message.content}
-            </p>
+            <div className="review-preview-message" key={message.id}>
+              <b>{message.role}:</b>
+              {message.role === "assistant" ? (
+                <MarkdownContent>{message.content}</MarkdownContent>
+              ) : (
+                <div className="plain-message-content">{message.content}</div>
+              )}
+            </div>
           ))}
         </div>
       )}

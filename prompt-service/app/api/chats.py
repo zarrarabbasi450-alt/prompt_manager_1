@@ -57,7 +57,6 @@ async def execute_prompt(
             db,
             prompt_id,
             chat_data or ChatCreate(),
-            request.app.state.llm_client,
             request.app.state.file_client,
         )
     except ResourceNotFound as exc:

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import DocumentLibrary from "../components/DocumentLibrary";
 import DocumentUpload from "../components/DocumentUpload";
+import MarkdownContent from "../components/MarkdownContent";
 import TokenDisplay from "../components/TokenDisplay";
 import { deletePrompt, fetchPrompts } from "../services/promptService";
 import {
@@ -240,7 +241,12 @@ export default function ChatsPage({ initialChat }) {
             <div className="messages">
               {selectedChat.messages.map(message => (
                 <div key={message.id} className={`message ${message.role}`}>
-                  <b>{message.role}:</b> {message.content}
+                  <b>{message.role}:</b>
+                  {message.role === "assistant" ? (
+                    <MarkdownContent>{message.content}</MarkdownContent>
+                  ) : (
+                    <div className="plain-message-content">{message.content}</div>
+                  )}
                   {message.role === "assistant" && (
                     <small className="message-tokens">
                       {message.total_tokens} tokens ({message.prompt_tokens} prompt
