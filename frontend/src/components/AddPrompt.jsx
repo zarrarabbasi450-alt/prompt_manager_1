@@ -15,6 +15,12 @@ export default function AddPrompt({ onAdded }) {
       setError("Prompt name and content are required.");
       return;
     }
+    if (modelTarget.trim() && !modelTarget.trim().includes("/")) {
+      setError(
+        "Model Target must be a full OpenRouter model ID, such as openai/gpt-4o-mini, or blank."
+      );
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -41,7 +47,11 @@ export default function AddPrompt({ onAdded }) {
       <input placeholder="Description" value={description} onChange={e => setDescription(e.target.value)} />
       <textarea placeholder="Prompt Content" value={content} onChange={e => setContent(e.target.value)} />
       <input placeholder="Tags" value={tags} onChange={e => setTags(e.target.value)} />
-      <input placeholder="Model Target" value={modelTarget} onChange={e => setModelTarget(e.target.value)} />
+      <input
+        placeholder="Model Target (openai/gpt-4o-mini or blank)"
+        value={modelTarget}
+        onChange={e => setModelTarget(e.target.value)}
+      />
       <button disabled={saving} onClick={handleSubmit}>
         {saving ? "Adding…" : "Add Prompt"}
       </button>

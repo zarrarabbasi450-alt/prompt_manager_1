@@ -113,6 +113,27 @@ def _migrate_chats_for_deferred_execution(db: sqlite3.Connection) -> None:
         db.commit()
 
 
+def _migrate_invalid_model_ids(db: sqlite3.Connection) -> None:
+    """Clear legacy aliases so requests fall back to llm-service's default."""
+    db.execute(
+        """
+        UPDATE prompts
+        SET model_target = ''
+        WHERE TRIM(model_target) != ''
+          AND INSTR(model_target, '/') = 0
+        """
+    )
+    db.execute(
+        """
+        UPDATE chats
+        SET model = ''
+        WHERE TRIM(model) != ''
+          AND INSTR(model, '/') = 0
+        """
+    )
+    db.commit()
+
+
 def init_database() -> None:
     with connect() as db:
         db.executescript(
@@ -177,4 +198,5 @@ def init_database() -> None:
             """
         )
         _migrate_chats_for_deferred_execution(db)
+        _migrate_invalid_model_ids(db)
         _migrate_messages_for_system_role(db)

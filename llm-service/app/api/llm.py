@@ -1,7 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.services.llm_service import LLMError
 
@@ -17,6 +17,21 @@ class GenerateRequest(BaseModel):
     model: str | None = None
     temperature: float = Field(default=0.7, ge=0, le=2)
     max_tokens: int = Field(default=2048, ge=1, le=8192)
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        model = value.strip()
+        if not model:
+            return None
+        if "/" not in model:
+            raise ValueError(
+                "Model must be a full OpenRouter model ID "
+                "(for example, openai/gpt-4o-mini) or blank"
+            )
+        return model
 
 class TokenUsage(BaseModel):
     prompt_tokens: int = Field(ge=0)

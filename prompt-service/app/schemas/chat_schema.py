@@ -2,7 +2,21 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+def _validate_model_id(value: str | None) -> str | None:
+    if value is None:
+        return None
+    model = value.strip()
+    if not model:
+        return None
+    if "/" not in model:
+        raise ValueError(
+            "Model must be a full OpenRouter model ID "
+            "(for example, openai/gpt-4o-mini) or blank"
+        )
+    return model
 
 class MessageCreate(BaseModel):
     role: Literal["user"] = "user"
@@ -14,11 +28,21 @@ class ChatCreate(BaseModel):
     model: str | None = None
     document_ids: list[UUID] = Field(default_factory=list)
 
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, value: str | None) -> str | None:
+        return _validate_model_id(value)
+
 class ChatStart(BaseModel):
     message: str = Field(min_length=1)
     title: str | None = None
     model: str | None = None
     document_ids: list[UUID] = Field(default_factory=list)
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, value: str | None) -> str | None:
+        return _validate_model_id(value)
 
 class ChatDocumentOut(BaseModel):
     id: str
