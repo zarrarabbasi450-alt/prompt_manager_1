@@ -142,12 +142,13 @@ upgrade to Docker Compose 2.24+.
 ## CI/CD and image versions
 
 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)
-runs on every push to `main`. It:
+runs on every repository push and can also be started manually. It:
 
 1. compiles all Python sources and performs a clean frontend build;
 2. builds all five images with BuildKit;
-3. stops the workflow if any verification, build, login, or push fails;
-4. pushes to GitHub Container Registry using the built-in `GITHUB_TOKEN`.
+3. stops the workflow if any verification or build fails;
+4. pushes only after all five images build successfully;
+5. uses the built-in `GITHUB_TOKEN` for GitHub Container Registry.
 
 Each image receives:
 
@@ -156,13 +157,22 @@ Each image receives:
 - `sha-<full-commit-sha>` — immutable source traceability;
 - `latest` — the newest successful `main` build.
 
-Images are published below
-`ghcr.io/<owner>/<repository>/<service>:<tag>`. Repository Actions must have
-package write permission (the workflow declares it). To deploy published
-images without rebuilding, set these values in `docker/.env`:
+Images are published as:
+
+```text
+ghcr.io/zarrarabbasi450-alt/prompt-service:v<run-number>
+ghcr.io/zarrarabbasi450-alt/review-service:v<run-number>
+ghcr.io/zarrarabbasi450-alt/llm-service:v<run-number>
+ghcr.io/zarrarabbasi450-alt/file-service:v<run-number>
+ghcr.io/zarrarabbasi450-alt/frontend:v<run-number>
+```
+
+Repository Actions must have package write permission (the workflow declares
+it). To deploy published images without rebuilding, set these values in
+`docker/.env`:
 
 ```dotenv
-DOCKER_IMAGE_PREFIX=ghcr.io/owner/repository
+DOCKER_IMAGE_PREFIX=ghcr.io/zarrarabbasi450-alt
 IMAGE_TAG=v42
 ```
 
@@ -172,6 +182,19 @@ Then run:
 docker compose --env-file docker/.env -f docker/docker-compose.yml pull
 docker compose --env-file docker/.env -f docker/docker-compose.yml up -d --no-build
 ```
+
+After the first successful workflow run, the packages appear at:
+
+- `https://github.com/users/zarrarabbasi450-alt/packages/container/package/prompt-service`
+- `https://github.com/users/zarrarabbasi450-alt/packages/container/package/review-service`
+- `https://github.com/users/zarrarabbasi450-alt/packages/container/package/llm-service`
+- `https://github.com/users/zarrarabbasi450-alt/packages/container/package/file-service`
+- `https://github.com/users/zarrarabbasi450-alt/packages/container/package/frontend`
+
+GHCR packages may initially be private. Open each package's **Package
+settings**, then either grant the team lead read access or choose **Change
+visibility → Public**. Private packages show a 404 page to users without
+permission.
 
 ## Local verification
 
